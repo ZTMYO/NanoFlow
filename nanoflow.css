@@ -120,12 +120,17 @@ body {
 
 
 canvas,
-#canvas1 {
+#canvas1,
+#svg1 {
     background: var(--bg-color);
     position: absolute;
     top: 40px;
     left: 0;
     z-index: 1;
+}
+
+#svg1 {
+    display: none;
 }
 
 
@@ -367,7 +372,8 @@ html.dark-mode .nav-logo {
 }
 
 .mobile-menu #mouseEffectBtnMobile,
-.mobile-menu #particleSizeToggleBtnMobile {
+.mobile-menu #particleSizeToggleBtnMobile,
+.mobile-menu #rendererToggleBtnMobile {
     margin-left: 10px;
     width: auto;
     padding: 4px 10px;
@@ -383,7 +389,8 @@ html.dark-mode .nav-logo {
 }
 
 .mobile-menu #mouseEffectBtnMobile:hover,
-.mobile-menu #particleSizeToggleBtnMobile:hover {
+.mobile-menu #particleSizeToggleBtnMobile:hover,
+.mobile-menu #rendererToggleBtnMobile:hover {
     background: var(--button-hover-bg);
 }
 
@@ -778,7 +785,8 @@ select optgroup option {
 #exportBtn,
 #exportBtnMobile,
 #mouseEffectBtn,
-#particleSizeToggleBtn {
+#particleSizeToggleBtn,
+#rendererToggleBtn {
     height: 25px;
     line-height: 25px;
     padding: 0 8px;
@@ -815,7 +823,8 @@ select optgroup option {
 #exportBtn:hover,
 #exportBtnMobile:hover,
 #mouseEffectBtn:hover,
-#particleSizeToggleBtn:hover {
+#particleSizeToggleBtn:hover,
+#rendererToggleBtn:hover {
     background-color: var(--button-hover-bg);
 }
 

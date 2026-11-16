@@ -59,6 +59,10 @@
                 <span class="zoom-label">效果</span>
                 <button id="mouseEffectBtn" title="效果切换">推开</button>
             </div>
+            <div class="effect-group desktop-only" style="display:flex;align-items:center;gap:6px;">
+                <span class="zoom-label">渲染</span>
+                <button id="rendererToggleBtn" title="切换渲染方式">Canvas</button>
+            </div>
             <button class="menu-toggle" id="menuToggle" aria-label="菜单">
                 <span class="menu-icon"></span>
             </button>
@@ -94,6 +98,10 @@
                 <div class="mobile-menu-item">
                     <label class="slider-label">效果</label>
                     <button id="mouseEffectBtnMobile">推开</button>
+                </div>
+                <div class="mobile-menu-item">
+                    <label class="slider-label">渲染</label>
+                    <button id="rendererToggleBtnMobile">Canvas</button>
                 </div>
             </div>
             <button class="help-btn" id="helpBtn" title="帮助文档">
@@ -131,6 +139,7 @@
         </div>
     </nav>
     <canvas id="canvas1"></canvas>
+    <svg id="svg1" aria-hidden="true"></svg>
 
     <!-- 文字生成模态框 -->
     <div class="modal" id="textModal">

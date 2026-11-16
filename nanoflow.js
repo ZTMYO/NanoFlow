@@ -2,6 +2,7 @@ window.addEventListener('load', function () {
     // Canvas 初始化
     const canvas = document.getElementById('canvas1');
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const svg = document.getElementById('svg1');
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
 
@@ -10,6 +11,13 @@ window.addEventListener('load', function () {
         // 设置新的画布大小
         canvas.width = window.innerWidth;
         canvas.height = window.innerHeight;
+
+        if (useSvgRenderer && svg) {
+            svg.setAttribute('width', canvas.width);
+            svg.setAttribute('height', canvas.height);
+            svg.style.width = canvas.width + 'px';
+            svg.style.height = canvas.height + 'px';
+        }
 
         if (mode === 'text') {
             const newParticles = textToParticles(displayText);
@@ -66,6 +74,8 @@ window.addEventListener('load', function () {
     const mouseEffectBtn = document.getElementById('mouseEffectBtn');
     const mouseEffectBtnMobile = document.getElementById('mouseEffectBtnMobile');
     const particleSizeToggleBtn = document.getElementById('particleSizeToggleBtn');
+    const rendererToggleBtn = document.getElementById('rendererToggleBtn');
+    const rendererToggleBtnMobile = document.getElementById('rendererToggleBtnMobile');
     const textModal = document.getElementById('textModal');
     const closeTextModal = document.getElementById('closeTextModal');
     const fontSelect = document.getElementById('fontSelect');
@@ -178,6 +188,11 @@ window.addEventListener('load', function () {
     let currentFont = '80px 微软雅黑';
     let mouseEffect = 'push';
     let lastDrawX = null, lastDrawY = null;
+    let useSvgRenderer = false;
+    let particleElements = {};
+    let svgSyncedArray = null;
+    let svgSyncedCount = -1;
+    let particleIdCounter = 0;
 
     // 通用样式设置函数
     function setPreviewElementStyle(element) {
@@ -304,6 +319,7 @@ window.addEventListener('load', function () {
     // 粒子类
     class Particle {
         constructor(x, y, cx, cy) {
+            this.id = 'p' + (particleIdCounter++);
             this.x = Math.random() * canvas.width;
             this.y = Math.random() * canvas.height;
             this.baseX = x;
@@ -593,8 +609,9 @@ window.addEventListener('load', function () {
 
     // 动画主循环
     let mouse = { x: -1000, y: -1000, vx: 0, vy: 0, speed: 0 };
-    canvas.addEventListener('mousemove', function (e) {
-        const rect = canvas.getBoundingClientRect();
+    function handleMouseMove(e) {
+        const surface = (useSvgRenderer && svg) ? svg : canvas;
+        const rect = surface.getBoundingClientRect();
         const cx = e.clientX - rect.left;
         const cy = e.clientY - rect.top;
         if (mouse.x < 0 || mouse.y < 0) {
@@ -608,8 +625,8 @@ window.addEventListener('load', function () {
         }
         mouse.x = cx;
         mouse.y = cy;
-    });
-    canvas.addEventListener('mouseleave', function () {
+    }
+    function handleMouseLeave() {
         mouse.x = -1000;
         mouse.y = -1000;
         mouse.vx = 0;
@@ -619,36 +636,84 @@ window.addEventListener('load', function () {
         for (let p of ps) {
             p.orbiting = false;
         }
-    });
+    }
+    canvas.addEventListener('mousemove', handleMouseMove);
+    canvas.addEventListener('mouseleave', handleMouseLeave);
+    svg.addEventListener('mousemove', handleMouseMove);
+    svg.addEventListener('mouseleave', handleMouseLeave);
 
-    function animate() {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        let disperseFactor = 1;
-        let scatterStrength = 0;
-        if (mouse) {
-            if (mouse.speed > 220) {
-                scatterStrength = Math.min((mouse.speed - 220) / 8, 16);
+    function computeParticleColor(p) {
+        let color = p.color || '#000000';
+        if (p.alpha < 1.0) {
+            if (color.startsWith('rgba')) {
+                color = color.replace(/[\d.]+\)$/, p.alpha + ')');
+            } else if (color.startsWith('rgb')) {
+                color = color.replace('rgb', 'rgba').replace(')', `, ${p.alpha})`);
+            } else {
+                const rgb = hexToRgb(color);
+                color = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${p.alpha})`;
             }
         }
-        let ps = getCurrentParticles();
-        for (let p of ps) {
-            p.update(mouse, disperseFactor, scatterStrength);
-            if (p.alpha <= 0) continue;
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-            let color = p.color;
-            if (p.alpha < 1.0) {
-                if (color.startsWith('rgba')) {
-                    color = color.replace(/[\d.]+\)$/, p.alpha + ')');
-                } else if (color.startsWith('rgb')) {
-                    color = color.replace('rgb', 'rgba').replace(')', `, ${p.alpha})`);
-                } else {
-                    const rgb = hexToRgb(color);
-                    color = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${p.alpha})`;
-                }
+        return color;
+    }
+
+    function syncSvgParticles() {
+        if (!svg) return;
+        const ps = getCurrentParticles();
+        const ids = new Set(ps.map(p => p.id));
+        for (const id in particleElements) {
+            if (!ids.has(id)) {
+                particleElements[id].remove();
+                delete particleElements[id];
             }
-            ctx.fillStyle = color;
-            ctx.fill();
+        }
+        ps.forEach(p => {
+            if (!particleElements[p.id]) {
+                const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                circle.setAttribute('id', p.id);
+                circle.setAttribute('cx', p.x);
+                circle.setAttribute('cy', p.y);
+                circle.setAttribute('r', p.size);
+                circle.setAttribute('fill', computeParticleColor(p));
+                svg.appendChild(circle);
+                particleElements[p.id] = circle;
+            }
+        });
+        svgSyncedArray = ps;
+        svgSyncedCount = ps.length;
+    }
+
+    function animate() {
+        let disperseFactor = 1;
+        let scatterStrength = 0;
+        if (mouse && mouse.speed > 220) {
+            scatterStrength = Math.min((mouse.speed - 220) / 8, 16);
+        }
+        let ps = getCurrentParticles();
+
+        if (useSvgRenderer) {
+            if (svgSyncedArray !== ps || svgSyncedCount !== ps.length) {
+                syncSvgParticles();
+            }
+            for (let p of ps) {
+                p.update(mouse, disperseFactor, scatterStrength);
+                const element = particleElements[p.id];
+                if (!element) continue;
+                element.setAttribute('cx', p.x.toString());
+                element.setAttribute('cy', p.y.toString());
+                element.setAttribute('r', p.size.toString());
+                element.setAttribute('fill', computeParticleColor(p));
+            }
+        } else {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for (let p of ps) {
+                p.update(mouse, disperseFactor, scatterStrength);
+                if (p.alpha <= 0) continue;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fillStyle = computeParticleColor(p);
+                ctx.fill();
+            }
         }
         requestAnimationFrame(animate);
     }
@@ -2088,6 +2153,40 @@ window.addEventListener('load', function () {
     }
     if (mouseEffectBtn) mouseEffectBtn.addEventListener('click', toggleMouseEffect);
     if (mouseEffectBtnMobile) mouseEffectBtnMobile.addEventListener('click', toggleMouseEffect);
+
+    // 渲染方式切换（Canvas / SVG）
+    function updateRendererBtn() {
+        const label = useSvgRenderer ? 'SVG' : 'Canvas';
+        if (rendererToggleBtn) rendererToggleBtn.textContent = label;
+        if (rendererToggleBtnMobile) rendererToggleBtnMobile.textContent = label;
+    }
+    function setRenderer(useSvg) {
+        useSvgRenderer = useSvg;
+        if (useSvgRenderer) {
+            canvas.style.display = 'none';
+            if (svg) {
+                svg.setAttribute('width', canvas.width);
+                svg.setAttribute('height', canvas.height);
+                svg.style.width = canvas.width + 'px';
+                svg.style.height = canvas.height + 'px';
+                svg.style.display = 'block';
+            }
+            svgSyncedArray = null;
+            svgSyncedCount = -1;
+            syncSvgParticles();
+        } else {
+            if (svg) svg.style.display = 'none';
+            canvas.style.display = 'block';
+            svgSyncedArray = null;
+            svgSyncedCount = -1;
+        }
+        updateRendererBtn();
+    }
+    function toggleRenderer() {
+        setRenderer(!useSvgRenderer);
+    }
+    if (rendererToggleBtn) rendererToggleBtn.addEventListener('click', toggleRenderer);
+    if (rendererToggleBtnMobile) rendererToggleBtnMobile.addEventListener('click', toggleRenderer);
 
     const gradientModalBtnMobile = document.getElementById('gradientModalBtnMobile');
     if (gradientModalBtnMobile) {
